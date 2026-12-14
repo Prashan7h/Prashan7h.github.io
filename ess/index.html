@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Email Similarity Score (ESS)</title>
+<meta name="claude:search" content="A minimal black-and-white tool that compares two emails side by side. Paste Email A and Email B to get an overall similarity score and live charts for structure, length, tone, punctuation, function words, word length, readability and sentence-level phrasing, each with its divergence or distance measure such as Jensen-Shannon, KL, Wasserstein, KS and DTW. Like a text-diff or stylometry dashboard.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0a0a);--ink:light-dark(#0a0a0a,#f2f2f2);--mid:light-dark(#8c8c8c,#8c8c8c);--soft:light-dark(#5c5c5c,#a8a8a8);--line:light-dark(#e7e7e7,#242424);--wash:light-dark(#f6f6f6,#141414)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:auto;padding:0 max(3vw,16px)}
+header{padding:28px 0 18px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;border-bottom:1px solid var(--ink)}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0;font-weight:700;letter-spacing:-.02em}
+header p{margin:6px 0 0;color:var(--soft);max-width:60ch}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button,select{font:500 14px Inter,system-ui,sans-serif;min-height:40px;padding:0 14px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:0;cursor:pointer}
+button:hover{background:var(--ink);color:var(--bg)}
+button:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px;padding:20px 0}
+.inputs label{display:flex;justify-content:space-between;font-weight:600;margin-bottom:6px}
+.inputs label span{font-weight:400;color:var(--soft)}
+textarea{width:100%;height:340px;resize:vertical;font:14px/1.55 Inter,system-ui,sans-serif;padding:12px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:0}
+.key{display:inline-flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:22px;height:0;border-top:2.5px solid var(--ink);vertical-align:middle}
+.sw.b{border-top:2.5px dashed var(--mid)}
+.score{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:28px;align-items:center;padding:26px 0;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink)}
+@media(max-width:760px){.score{grid-template-columns:1fr}}
+.big{font:700 clamp(72px,11vw,128px)/.9 Inter,system-ui,sans-serif;letter-spacing:-.04em}
+.big small{font-size:.28em;font-weight:500;letter-spacing:0;color:var(--soft)}
+.verdict{font-size:17px;font-weight:600;margin-top:8px}
+.sub{color:var(--soft);font-size:13.5px}
+.brk{display:grid;gap:7px}
+.br{display:grid;grid-template-columns:150px minmax(0,1fr) 46px;gap:12px;align-items:center;font-size:14px}
+.br .t{height:8px;background:var(--line);position:relative}
+.br .t i{position:absolute;left:0;top:0;bottom:0;background:var(--ink)}
+.br em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.br a{color:var(--ink);text-decoration:none}.br a:hover{text-decoration:underline}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));gap:0;margin:0 0 40px;border-left:1px solid var(--line)}
+.card{padding:22px 22px 18px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.card h2{font-size:19px;margin:0;display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.card h2 b{font:700 26px Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.card .q{color:var(--soft);font-size:13.5px;margin:2px 0 10px}
+.stats{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;margin:8px 0 2px}
+.stats span{color:var(--soft)}.stats b{font-weight:600;color:var(--ink)}
+.viz{position:relative;width:100%}
+.viz svg{display:block;width:100%;overflow:visible}
+.viz text{font:11.5px Inter,system-ui,sans-serif;fill:var(--soft)}
+.viz text.k{fill:var(--ink);font-weight:600}
+details{margin-top:10px;font-size:13px}
+details summary{cursor:pointer;color:var(--soft);min-height:32px;display:flex;align-items:center}
+span.wt{font-weight:400;color:var(--mid);font-size:12px;white-space:nowrap}
+.br .t b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--mid);margin-left:-1px}
+.val{padding:28px 0 8px;border-top:1px solid var(--ink)}
+.val h2{font-size:24px;margin:0 0 4px}
+.val table{width:100%;border-collapse:collapse;font-size:13.5px}
+.val td,.val th{padding:5px 8px 5px 0;border-bottom:1px solid var(--line);text-align:left;font-variant-numeric:tabular-nums}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px;margin-top:16px}
+details .eqs p{margin:10px 0 2px;color:var(--soft);font-size:13px}
+.eq{overflow-x:auto;overflow-y:hidden;padding:2px 0;font-size:15px}
+.eq .katex-display{margin:.3em 0}
+.total-eq{margin-top:14px;font-size:12px;overflow-x:auto}
+details .f{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px;background:var(--wash);padding:10px 12px;white-space:pre-wrap;line-height:1.6}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--ink);padding:6px 9px;font-size:12.5px;display:none;z-index:3;white-space:nowrap}
+.note{font-size:12.5px;color:var(--soft)}
+footer{border-top:1px solid var(--ink);padding:18px 0 40px;color:var(--soft);font-size:13px}
+</style>
+<script src="https://cdn.amplitude.com/script/59010539cde9503811b2e9a80e47e0b4.js"></script>
+<script>window.amplitude.add(window.sessionReplay.plugin({sampleRate: 1}));window.amplitude.init('59010539cde9503811b2e9a80e47e0b4', {"fetchRemoteConfig":true,"autocapture":{"attribution":true,"fileDownloads":true,"formInteractions":true,"pageViews":true,"sessions":true,"elementInteractions":true,"networkTracking":true,"webVitals":true,"frustrationInteractions":true}});</script>
+<link rel="icon" type="image/svg+xml" href="../images/favicon.svg">
+</head>
+<body>
+<nav style="max-width:1240px;margin:20px auto 0;padding:0 max(3vw,16px);font:400 12px Inter,system-ui,sans-serif;letter-spacing:.04em"><a href="../" style="color:#000;text-decoration:none">&larr; Back</a></nav>
+<div class="wrap">
+<header>
+<div><h1>Email Similarity Score (ESS)</h1><p>Paste two emails. Every measure below compares <b>how</b> they are written, not what they say, and shows the maths behind it.</p></div>
+<div class="btns"><select id="preset" aria-label="Example pairs"><option value="">Load an example pair</option><option value="tpl">Similar: same template, different patient</option><option value="style">Dissimilar: same advice, different style</option><option value="far">Very dissimilar: doctor vs casual text</option></select><button id="swap">Swap A ⇄ B</button></div>
+</header>
+
+<section class="inputs">
+<div><label for="ta"><span class="key"><i class="sw"></i>Email A</span><span id="ca"></span></label><textarea id="ta" spellcheck="false"></textarea></div>
+<div><label for="tb"><span class="key"><i class="sw b"></i>Email B</span><span id="cb"></span></label><textarea id="tb" spellcheck="false"></textarea></div>
+</section>
+<p class="note" style="margin:-8px 0 18px">The sample emails are written for this demo. Everything runs in your browser.</p>
+
+<section class="score">
+<div><div class="big" id="total">–<small>/100</small></div><div class="verdict" id="verdict"></div><div class="sub">Ten measures, each corrected for chance against random strangers’ emails, then combined with weights fitted to real data. Only an exact copy scores 100. Content overlap is reported separately.</div><div class="eq total-eq" id="m-total"></div></div>
+<div class="brk" id="brk"></div>
+</section>
+
+<section class="grid" id="cards"></section>
+
+<section class="val" id="validation"></section>
+
+<footer>Email Similarity Score · structure from section alignment, distributions compared with information-theoretic and optimal-transport distances. A solid line is always Email A, a dashed grey line is always Email B.</footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script>
+// Email Similarity Score (ESS). MIT licence. Runs in the browser (global ESS) and in Node (require).
+;(function(root){
+// ---------- section parser: labels each block of an email with a role ----------
+const ROLES=['Greeting','Acknowledgement','Purpose','Recap','Action lead','List','Next step','Invitation','Closing','Sign-off','Signature']
+const CAT={
+ greet:{hi:.45,dear:.25,hello:.15,hey:.05,other:.1},
+ sign:{'best regards':.25,'kind regards':.2,regards:.1,'best wishes':.08,'warm regards':.07,thanks:.1,'many thanks':.05,best:.05,sincerely:.04,'take care':.04,other:.02},
+ form:{bulleted:.6,numbered:.4},
+ items:{1:.05,2:.15,3:.3,4:.25,5:.15,'6+':.1}
+}
+const bullet=/^\s*(?:[-*•]|\d+[.)])\s+/
+const words=s=>s.match(/[a-z]+(?:['’][a-z]+)*/gi)||[]
+const cues=[
+ ['Greeting',/^(hi|hello|hey|dear|good morning|good afternoon|good evening|greetings)\b/i],
+ ['Sign-off',/^(best(?: regards| wishes)?|warm(?:est)? regards|kind regards|regards|sincerely|cheers|take care|yours(?: sincerely)?|many thanks|thanks|thank you|with thanks|all the best)[,! .]*($|\n)/i],
+ ['Action lead',/:\s*$/],
+ ['Invitation',/feel free|reach out|let me know if|if you (?:have|need|notice)|any questions|do not hesitate|don't hesitate|please (?:contact|get in touch)|get in touch/i],
+ ['Closing',/^(?:i |we )?(?:look(?:ing)? forward|have a (?:good|great|lovely)|see you|speak soon|talk soon|wishing you|i hope (?:you|this))/i],
+ ['Acknowledgement',/^(?:thank|it was|great (?:to|speaking)|lovely|i appreciate|appreciate|nice (?:to|speaking)|i enjoyed|pleasure|good to)/i],
+ ['Purpose',/summary|summari[sz]e|i(?:'m| am) writing|following (?:our|today|up)|wanted to|^here (?:is|are)|please find|attached|recap/i],
+ ['Recap',/we (?:spoke|discussed|talked|covered|reviewed|agreed|went)|you mentioned|you told me|during (?:our|the)|you described/i],
+ ['Next step',/follow[- ]?up (?:appointment|visit|call|meeting)|arrange a follow|schedule (?:a|an|another)|book (?:a|an|another)|catch up|meet again|next appointment|check in|reconnect|see you again/i]
+]
+function parse(text){
+ let blocks=[],prev=''
+ for(let line of text.replace(/\r/g,'').split('\n')){
+  line=line.trim()
+  if(!line){prev='';continue}
+  let kind=bullet.test(line)?'list':'prose'
+  if(kind===prev)blocks[blocks.length-1]+='\n'+line
+  else blocks.push(line)
+  prev=kind
+ }
+ const parts=blocks.map(s=>{
+  let role='Body',a={}
+  if(bullet.test(s)){role='List';let k=s.split('\n').length;a.form=/^\s*\d/.test(s)?'numbered':'bulleted';a.items=k>=6?'6+':String(k)}
+  else for(const [r,re] of cues)if(re.test(s)){role=r;break}
+  if(role==='Greeting'){let g=words(s)[0].toLowerCase();a.greet=CAT.greet[g]?g:'other'}
+  if(role==='Sign-off'){let f=s.split('\n')[0].toLowerCase().replace(/[^a-z ]/g,'').trim();a.sign=CAT.sign[f]?f:'other'}
+  return {role,a,w:words(s).length,text:s}
+ })
+ const last=parts[parts.length-1]
+ if(parts.length>1&&last&&['Body','Closing'].includes(last.role)&&last.w<=3&&/^[A-Z][\w.'-]*(?:\s+[A-Z][\w.'-]*){0,2}$/.test(last.text.trim()))last.role='Signature'
+ const prose=parts.filter(p=>!['Greeting','Sign-off','List','Signature'].includes(p.role)).map(p=>p.text).join('\n')
+ const sents=prose.split(/[.!?]+(?:\s|$)|\n/).map(s=>words(s).length).filter(Boolean)
+ const n=words(prose).length||1,per=re=>100*(prose.match(re)||[]).length/n
+ const voice=[per(/\b\w+['’](?:s|re|ve|d|m|ll|t)\b/gi),per(/[?!]/g),n/(sents.length||1),per(/\b(?:please|thank|thanks|kindly|appreciate|would|could)\b/gi),parts.filter(p=>!['Greeting','Sign-off','Signature'].includes(p.role)).length,words(text).length]
+ const has={}
+ parts.forEach((p,i)=>{if(p.role!=='Body'&&!(p.role in has))has[p.role]=i})
+ return {parts,voice,has}
+}
+const parseFn=parse
+const W=s=>s.match(/[A-Za-z]+(?:['’][A-Za-z]+)*/g)||[]
+const lw=s=>W(s).map(x=>x.toLowerCase())
+const sum=a=>a.reduce((x,y)=>x+y,0),mean=a=>a.length?sum(a)/a.length:0
+const sd=a=>{const m=mean(a);return Math.sqrt(mean(a.map(x=>(x-m)**2)))}
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
+
+// ---------- information theory & distances ----------
+const smooth=(c,eps=.5)=>{const n=sum(c)+eps*c.length;return c.map(x=>(x+eps)/n)}
+const KL=(p,q)=>sum(p.map((x,i)=>x>0?x*Math.log2(x/q[i]):0))
+const JS=(p,q)=>{const m=p.map((x,i)=>(x+q[i])/2);return Math.max(0,.5*KL(p,m)+.5*KL(q,m))}
+const ecdf=(a,x)=>a.filter(v=>v<=x).length/(a.length||1)
+function wasserstein(a,b,lo,hi,steps=400){let t=0;const h=(hi-lo)/steps;for(let i=0;i<steps;i++){const x=lo+(i+.5)*h;t+=Math.abs(ecdf(a,x)-ecdf(b,x))*h}return t}
+function ks(a,b){const xs=[...a,...b].sort((x,y)=>x-y);let d=0;for(const x of xs)d=Math.max(d,Math.abs(ecdf(a,x)-ecdf(b,x)));return d}
+function kde(a,xs){if(!a.length)return xs.map(()=>0);const h=Math.max(1.5,1.06*(sd(a)||3)*a.length**-.2);return xs.map(x=>mean(a.map(v=>Math.exp(-.5*((x-v)/h)**2)))/(h*2.5066))}
+function dtw(a,b){const n=a.length,m=b.length,D=Array.from({length:n+1},()=>Array(m+1).fill(Infinity));D[0][0]=0
+ for(let i=1;i<=n;i++)for(let j=1;j<=m;j++)D[i][j]=Math.abs(a[i-1]-b[j-1])+Math.min(D[i-1][j],D[i][j-1],D[i-1][j-1]);return D[n][m]/(n+m)}
+const cos=(u,v)=>{let d=0,a=0,b=0;for(const k in u){a+=u[k]**2;if(v[k])d+=u[k]*v[k]}for(const k in v)b+=v[k]**2;return a&&b?d/Math.sqrt(a*b):0}
+// LZ77 compressed size in bits (greedy longest match, 3-gram hash chains): a compressor with no library,
+// used for normalised compression distance. Literal = 9 bits, back-reference = 1 + 12 + 8 bits.
+function lz77(s){const n=s.length,H=new Map();let i=0,bits=0
+ const key=k=>s.charCodeAt(k)*65599*65599+s.charCodeAt(k+1)*65599+s.charCodeAt(k+2)
+ const add=k=>{if(k+2<n){const h=key(k);let a=H.get(h);if(!a)H.set(h,a=[]);a.push(k)}}
+ while(i<n){let best=0,cand=i+2<n?H.get(key(i)):null
+  if(cand)for(let c=cand.length-1,t=0;c>=0&&t<64;c--,t++){const j=cand[c];if(i-j>4096)break;let l=0;while(i+l<n&&s[j+l]===s[i+l]&&l<255)l++;if(l>best)best=l}
+  if(best>=3){bits+=21;for(let k=0;k<best;k++)add(i+k);i+=best}else{bits+=9;add(i);i++}}
+ return bits}
+// word-level Levenshtein with backtrace (for the diff view)
+function editOps(a,b){const n=a.length,m=b.length,D=Array.from({length:n+1},(_,i)=>{const r=new Uint32Array(m+1);r[0]=i;return r});for(let j=0;j<=m;j++)D[0][j]=j
+ for(let i=1;i<=n;i++)for(let j=1;j<=m;j++)D[i][j]=Math.min(D[i-1][j]+1,D[i][j-1]+1,D[i-1][j-1]+(a[i-1]===b[j-1]?0:1))
+ const ops=[];let i=n,j=m;while(i||j){if(i&&j&&a[i-1]===b[j-1]&&D[i][j]===D[i-1][j-1]){ops.push(['=',a[--i]]);j--}else if(i&&j&&D[i][j]===D[i-1][j-1]+1){ops.push(['~',a[--i],b[--j]])}else if(i&&D[i][j]===D[i-1][j]+1)ops.push(['-',a[--i]]);else ops.push(['+',b[--j]])}
+ return {dist:D[n][m],ops:ops.reverse()}}
+
+// ---------- lexicons ----------
+const FW='the a an and or but if of to in on at by for with from as is are was were be been it this that these those i you we they me us them my your our their not no so do did have has had will would can could should may might must just very also then than there here what which who when where how all any some more most other such only same too about into over after before again once please'.split(' ')
+const LEX={
+ formal:/\b(would|please|regards|kindly|therefore|however|regarding|discuss(?:ed)?|appointment|following|further|consider|recommend|sincerely|assist|ensure|outline)\b/gi,
+ informal:/\b(hey|hi|thanks|gonna|wanna|yeah|ok|okay|cool|stuff|just|bit|lots|awesome|quick)\b|!|\b\w+['’](?:s|re|ve|d|m|ll|t)\b/gi,
+ warm:/\b(lovely|glad|happy|hope|care|thank(?:s| you)?|appreciate|wonderful|pleased|great|enjoy(?:ed)?|kind|welcome|delighted|warm)\b/gi,
+ hedge:/\b(might|may|perhaps|could|possibly|seem|suggest|try|maybe|likely|probably|somewhat|consider)\b/gi,
+ certain:/\b(will|must|definitely|clearly|certainly|need|always|never|sure|absolutely|ensure)\b/gi,
+ intens:/\b(really|very|so|absolutely|totally|super|amazing|honestly)\b/gi,
+ caps:/\b(?!I\b|OK\b)[A-Z]{2,}\b/g,
+ polite:/\b(please|thank|thanks|would you|could you|kindly|appreciate|sorry)\b/gi,
+ pos:/\b(good|great|lovely|glad|happy|hope|better|improv\w*|reassur\w*|well|best|pleased|helpful|thank\w*|enjoy\w*|progress\w*|comfortable|forward)\b/gi,
+ neg:/\b(difficult\w*|pain|problem\w*|concern\w*|worr\w*|bad|worse|harm|aggravat\w*|discomfort|issue\w*|slow|sorry|unfortunately|trouble)\b/gi
+}
+const rate=(t,re,n)=>100*(t.match(re)||[]).length/Math.max(1,n)
+const IMP=/^(please |avoid|keep|try|maintain|call|send|let|make|take|drink|eat|use|book|aim|stop|start|cut|reduce|limit|note|jot|give|drop|feel free)/i
+const sig=x=>1/(1+Math.exp(-x))
+const TONE=['Formality','Warmth','Confidence','Directness','Energy','Politeness']
+const PUNCT={',':/,/g,'.':/\./g,'!':/!/g,'?':/\?/g,':':/:/g,';':/;/g,'—':/[—–]|\s-\s/g,'( )':/\(/g,'“ ”':/["“”]/g,'’':/\b['’]\b/g,'• list':/^\s*(?:[-*•]|\d+[.)])\s/gm,'CAPS':/\b(?!I\b|OK\b)[A-Z]{2,}\b/g,'emoji':/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu}
+const FWSET=new Set(FW)
+
+function syll(w){w=w.toLowerCase().replace(/e$/,'');const m=w.match(/[aeiouy]+/g);return Math.max(1,m?m.length:1)}
+function grams(s){const t=' '+s.toLowerCase().replace(/[^a-z ]/g,'').replace(/\s+/g,' ')+' ',g={};for(let i=0;i<t.length-2;i++){const k=t.slice(i,i+3);g[k]=(g[k]||0)+1}return g}
+// content-free skeleton: function words kept, every other word becomes a length class, layout kept
+function skeleton(text){return text.replace(/\r/g,'').replace(/[ \t]+/g,' ').replace(/[A-Za-z]+(?:['’][A-Za-z]+)*|\d+/g,w=>{
+ if(/^\d/.test(w))return '#';const l=w.toLowerCase();if(FWSET.has(l))return w[0]===w[0].toUpperCase()&&w[0]!==w[0].toLowerCase()?l[0].toUpperCase()+l.slice(1):l
+ const c=w.length<=4?'s':w.length<=7?'m':'l';return /^[A-Z]{2,}$/.test(w)?c.toUpperCase()+c.toUpperCase():/^[A-Z]/.test(w)?c.toUpperCase():c})}
+// layout DNA: one symbol per line or sentence (G greeting, N name line, / blank, • bullet, a–d sentence length, : ? ! endings)
+function dna(t){const out=[];let blank=false
+ for(const l of t.replace(/\r/g,'').trim().split('\n')){const s=l.trim();if(!s){if(!blank)out.push('/');blank=true;continue}blank=false
+  if(/^([-*•]|\d+[.)])\s/.test(s)){out.push('•');continue}
+  const n=W(s).length
+  if(n<=4&&/[,!]$/.test(s)){out.push('G');continue}
+  if(n<=4&&!/[.?:]$/.test(s)){out.push('N');continue}
+  for(const x of s.split(/(?<=[.!?:])\s+/)){const k=W(x).length;out.push((k<8?'a':k<16?'b':k<26?'c':'d')+(x.endsWith(':')?':':x.endsWith('?')?'?':x.endsWith('!')?'!':''))}}
+ return out}
+const isLen=c=>'abcd'.includes(c[0])
+const dsub=(x,y)=>x===y?0:(x[0]===y[0]||isLen(x)&&isLen(y))?.5:1
+function dnaSim(a,b){const D=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)D[0][j]=j
+ for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)D[i][j]=Math.min(D[i-1][j]+1,D[i][j-1]+1,D[i-1][j-1]+dsub(a[i-1],b[j-1]))
+ return {sim:1-D[a.length][b.length]/Math.max(1,a.length,b.length),cost:D[a.length][b.length]}}
+const tokens=s=>s.match(/[A-Za-z]+(?:['’][A-Za-z]+)*|\d+|[^\sA-Za-z\d]|\n/g)||[]
+
+function analyse(text){
+ const lines=text.replace(/\r/g,'').split('\n')
+ const sents=lines.flatMap(l=>l.trim()?l.split(/(?<=[.!?])\s+/):[]).map(s=>s.trim()).filter(s=>W(s).length)
+ const paras=text.split(/\n\s*\n/).map(p=>p.trim()).filter(Boolean)
+ const words=W(text),n=words.length,L=lw(text)
+ const fwc=FW.map(f=>L.filter(x=>x===f).length)
+ const pc=Object.values(PUNCT).map(re=>(text.match(re)||[]).length)
+ const imper=sents.filter(s=>IMP.test(s.replace(/^\s*(?:[-*•]|\d+[.)])\s*/,''))).length/Math.max(1,sents.length)
+ const toneIn={formal:rate(text,LEX.formal,n),informal:rate(text,LEX.informal,n),warm:rate(text,LEX.warm,n),certain:rate(text,LEX.certain,n),hedge:rate(text,LEX.hedge,n),imper:100*imper,you:rate(text,/\byou\b/gi,n),bang:rate(text,/!/g,n),intens:rate(text,LEX.intens,n),caps:rate(text,LEX.caps,n),polite:rate(text,LEX.polite,n)}
+ const tone=[sig((toneIn.formal-toneIn.informal)/2.5),1-Math.exp(-toneIn.warm/2.5),sig((toneIn.certain-toneIn.hedge)/1.5),
+  1-Math.exp(-2.5*imper-toneIn.you/12),1-Math.exp(-(toneIn.bang+toneIn.intens+toneIn.caps)/2),1-Math.exp(-toneIn.polite/2)]
+ const arc=sents.map(s=>{const k=W(s).length;return ((s.match(LEX.pos)||[]).length-(s.match(LEX.neg)||[]).length)/Math.sqrt(k)})
+ const roles=parseFn&&text.trim()?parseFn(text).parts.map(p=>p.role):[]
+ const syl=sum(words.map(syll)),flesch=n&&sents.length?206.835-1.015*(n/sents.length)-84.6*(syl/n):0
+ const content=new Set(L.filter(x=>x.length>3&&!FWSET.has(x)))
+ const sk=skeleton(text.trim()),dn=dna(text)
+ return {toneIn,text,sents,paras,n,sl:sents.map(s=>W(s).length),pw:paras.map(p=>W(p).length),wl:words.map(w=>w.length),fwc,pkeys:Object.keys(PUNCT),pc,tone,arc,roles,flesch,grams:sents.map(grams),content,sk,dn,tok:tokens(text)}
+}
+
+// ---------- structure alignment ----------
+const NEAR=[['Purpose','Recap'],['Invitation','Closing'],['Acknowledgement','Purpose'],['Next step','Invitation'],['Action lead','List']]
+const subc=(a,b)=>a===b?0:NEAR.some(([x,y])=>(x===a&&y===b)||(x===b&&y===a))?.5:1
+function align(a,b){const n=a.length,m=b.length,D=Array.from({length:n+1},(_,i)=>Array.from({length:m+1},(_,j)=>i+j))
+ for(let i=1;i<=n;i++)for(let j=1;j<=m;j++)D[i][j]=Math.min(D[i-1][j]+1,D[i][j-1]+1,D[i-1][j-1]+subc(a[i-1],b[j-1]))
+ let i=n,j=m,path=[];while(i||j){if(i&&j&&D[i][j]===D[i-1][j-1]+subc(a[i-1],b[j-1]))path.push([--i,--j]);else if(i&&D[i][j]===D[i-1][j]+1)path.push([--i,-1]);else path.push([-1,--j])}
+ return {path:path.reverse(),cost:D[n][m],sim:1-D[n][m]/Math.max(1,n,m)}}
+
+// ---------- measures (raw similarity in [0,1]) ----------
+function measures(a,b,C){
+ const R={}
+ // structure: alignment + presence (Jaccard) + order (Kendall tau)
+ const al=align(a.roles,b.roles)
+ const setA=new Set(a.roles.filter(x=>x!=='Body')),setB=new Set(b.roles.filter(x=>x!=='Body')),shared=[...setA].filter(x=>setB.has(x)),un=new Set([...setA,...setB])
+ const jac=un.size?shared.length/un.size:1,posA=shared.map(x=>a.roles.indexOf(x)),posB=shared.map(x=>b.roles.indexOf(x))
+ let con=0,dis=0;for(let i=0;i<shared.length;i++)for(let j=i+1;j<shared.length;j++){const z=Math.sign(posA[i]-posA[j])*Math.sign(posB[i]-posB[j]);if(z>0)con++;else if(z<0)dis++}
+ const tau=con+dis?(con-dis)/(con+dis):(shared.length?1:0)
+ R.structure={sim:.5*al.sim+.25*jac+.25*jac*(tau+1)/2,al,jac,tau,con,dis,shared,posA,posB,uni:un.size}
+ // length & rhythm
+ const hi=Math.max(40,...a.sl,...b.sl)+4,xs=Array.from({length:61},(_,i)=>hi*i/60)
+ const bins=v=>{const c=Array(12).fill(0);v.forEach(x=>c[Math.min(11,Math.floor(x/4))]++);return c}
+ const js=JS(smooth(bins(a.sl)),smooth(bins(b.sl))),emd=wasserstein(a.sl,b.sl,0,hi)
+ const lenRatio=Math.min(a.n,b.n)/Math.max(a.n,b.n,1),paraRatio=Math.min(a.paras.length,b.paras.length)/Math.max(a.paras.length,b.paras.length,1)
+ R.length={sim:.4*(1-Math.sqrt(js))+.2*Math.exp(-emd/8)+.25*lenRatio+.15*paraRatio,js,emd,xs,da:kde(a.sl,xs),db:kde(b.sl,xs),lenRatio,paraRatio}
+ // tone
+ const td=mean(a.tone.map((x,i)=>Math.abs(x-b.tone[i])))
+ const rs=v=>Array.from({length:20},(_,i)=>{if(!v.length)return 0;const x=i/19*(v.length-1),j=Math.floor(x),f=x-j;return v[j]*(1-f)+(v[Math.min(v.length-1,j+1)]||0)*f})
+ const ma=v=>v.map((_,i)=>mean(v.slice(Math.max(0,i-2),i+3)))
+ const arA=ma(rs(a.arc)),arB=ma(rs(b.arc)),d=dtw(arA,arB)
+ R.tone={sim:.75*(1-td)+.25*Math.exp(-d*2),td,dtw:d,arA,arB}
+ // punctuation: mix (JS distance) + rate (weighted log ratio)
+ const per=(c,t)=>c.map(x=>1000*x/Math.max(1,t.length))
+ const pjs=JS(smooth(a.pc),smooth(b.pc)),ra=per(a.pc,a.text),rb=per(b.pc,b.text),tw=sum(ra)+sum(rb)||1
+ const lr=sum(ra.map((x,i)=>(x+rb[i])/tw*Math.abs(Math.log((x+1)/(rb[i]+1)))))
+ R.punct={sim:.5*(1-Math.sqrt(pjs))+.5*Math.exp(-lr),js:pjs,lr,ra,rb}
+ // function words: JS distance + Burrows' Delta against a corpus baseline
+ const fa=smooth(a.fwc),fb=smooth(b.fwc),fjs=JS(fa,fb)
+ const rel=(c,n)=>c.map(x=>x/Math.max(1,n)),za=rel(a.fwc,a.n).map((x,i)=>(x-C.fwMu[i])/C.fwSd[i]),zb=rel(b.fwc,b.n).map((x,i)=>(x-C.fwMu[i])/C.fwSd[i])
+ const delta=mean(za.map((x,i)=>Math.abs(x-zb[i])))
+ R.fw={sim:.5*(1-Math.sqrt(fjs))+.5*Math.exp(-delta/C.deltaScale),js:fjs,delta,klab:KL(fa,fb),klba:KL(fb,fa),fa:a.fwc.map(x=>1000*x/Math.max(1,a.n)),fb:b.fwc.map(x=>1000*x/Math.max(1,b.n))}
+ // word length
+ const D=ks(a.wl,b.wl),we=wasserstein(a.wl,b.wl,1,16);R.wlen={sim:1-D,ks:D,emd:we}
+ // readability
+ const fd=Math.abs(a.flesch-b.flesch);R.read={sim:Math.exp(-fd/25),fd}
+ // phrasing: BERTScore-style greedy soft alignment over character-trigram sentence vectors
+ const M=a.grams.map(g=>b.grams.map(h=>cos(g,h)))
+ const Rc=M.length&&M[0].length?mean(M.map(r=>Math.max(...r))):0,Pc=M.length&&M[0].length?mean(b.grams.map((_,j)=>Math.max(...M.map(r=>r[j])))):0,F=Rc+Pc?2*Rc*Pc/(Rc+Pc):0
+ R.phrase={sim:F,M,P:Pc,Rc}
+ // shape: normalised compression distance between content-free skeletons
+ const cx=lz77(a.sk),cy=lz77(b.sk),cj=Math.min(lz77(a.sk+'\n\n'+b.sk),lz77(b.sk+'\n\n'+a.sk))
+ const ncd=Math.max(cx,cy)?clamp((cj-Math.min(cx,cy))/Math.max(cx,cy)):1
+ const ds=dnaSim(a.dn,b.dn)
+ R.shape={sim:.6*ds.sim+.4*(1-ncd),ncd,cx,cy,cxy:cj,dna:ds.sim,dnaCost:ds.cost}
+ // edits: word-level Levenshtein over tokens
+ const eo=editOps(a.tok,b.tok),ed=eo.dist/Math.max(1,a.tok.length,b.tok.length)
+ R.edit={sim:1-ed,dist:eo.dist,ops:eo.ops,na:a.tok.length,nb:b.tok.length}
+ // content overlap (reported, not scored)
+ const inter=[...a.content].filter(x=>b.content.has(x)).length,uni=new Set([...a.content,...b.content]).size
+ R.content={sim:uni?inter/uni:0,inter,uni}
+ return R
+}
+
+// ---------- calibration & aggregate ----------
+const IDS=['structure','length','tone','punct','fw','wlen','read','phrase','shape','edit']
+// chance correction: 0 = as alike as two random emails by different people, 1 = identical
+const adj=(s,z)=>clamp((s-z)/(1-z))
+function compare(ta,tb,C){
+ const a=analyse(ta),b=analyse(tb)
+ if(!a.n||!b.n)return {a,b,R:null,total:null}
+ const R=measures(a,b,C)
+ for(const k of IDS)R[k].adj=adj(R[k].sim,C.null[k])
+ const wsum=sum(IDS.map(k=>C.w[k]))
+ const lin=sum(IDS.map(k=>C.w[k]*R[k].adj))/wsum
+ const identical=ta.trim()===tb.trim()
+ const raw=100*(1-(1-lin)**(C.k||1))
+ const total=identical?100:Math.min(99,Math.floor(raw))
+ return {a,b,R,raw,total,identical}
+}
+const api={parse,analyse,measures,compare,IDS,FW,TONE,PUNCT,KL,JS,ecdf,smooth,skeleton,lz77,adj}
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ESS=api
+})(this)
+
+</script>
+<script>
+{
+const $=id=>document.getElementById(id)
+const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const {FW,TONE,ecdf}=ESS,CAL={"fwMu":[0.043068,0.017628,0.002406,0.019728,0.004222,0.002928,0.007639,0.01526,0.033863,0.012966,0.009943,0.005901,0.00252,0.014374,0.00745,0.003989,0.004634,0.012832,0.007287,0.00327,0.0015,0.008242,0.001592,0.006562,0.009541,0.010285,0.001498,0.00048,0.022971,0.018615,0.009312,0.00262,0.007688,0.001557,0.001807,0.004277,0.004878,0.00274,0.000955,0.004506,0.001282,0.002939,0.002657,0.00093,0.010184,0.002158,0.001366,0.007534,0.004462,0.003607,0.001663,0.002164,0.001632,0.00055,0.000186,0.001931,0.001044,0.002251,0.000792,0.000878,0.002263,0.001303,0.002461,0.001276,0.000712,0.001624,0.000528,0.001323,0.002732,0.003593,0.001973,0.001257,0.000299,0.001422,0.000375,0.001029,0.000507,0.000368,0.00221,0.001024,0.000935,0.000861,0.000651,0.000763,0.000265,0.005408],"fwSd":[0.027985,0.016553,0.005996,0.016434,0.007995,0.006458,0.01034,0.015704,0.023094,0.014206,0.013129,0.010905,0.006278,0.014823,0.011056,0.008091,0.009037,0.015084,0.011441,0.008078,0.005299,0.011535,0.005247,0.011167,0.012641,0.013175,0.005039,0.002693,0.022733,0.018798,0.013802,0.007606,0.01093,0.005684,0.005608,0.009999,0.009682,0.006974,0.004214,0.008327,0.004725,0.006886,0.006536,0.004298,0.012657,0.005678,0.004691,0.012071,0.008439,0.008247,0.005644,0.005926,0.006426,0.003283,0.001402,0.005937,0.004245,0.005684,0.003692,0.003722,0.005854,0.004465,0.007127,0.00437,0.003175,0.005144,0.00277,0.004615,0.00686,0.007109,0.005254,0.004426,0.002024,0.004839,0.002375,0.003974,0.002923,0.002501,0.006179,0.004157,0.003742,0.003678,0.00316,0.003339,0.001833,0.009457],"deltaScale":1,"k":1.3195267587377688,"null":{"structure":0.2,"length":0.6272759348875561,"tone":0.762210761652506,"punct":0.546325869032223,"fw":0.5837078517494501,"wlen":0.8627450980392151,"read":0.5827748929030201,"phrase":0.154565661461703,"shape":0.244058162590879,"edit":0.075697211155378},"w":{"structure":0.22545130519849388,"length":0.03120300100608266,"tone":0.0316164120310175,"punct":0.08147553471849993,"fw":0.03141991916903545,"wlen":0.030421830743442162,"read":0.030466388281129807,"phrase":0.0662493859440486,"shape":0.3056640770003623,"edit":0.16603214590788778}},VAL={"cases":[{"n":"Exact copy","lo":100,"hi":100,"t":100},{"n":"Copy with trailing spaces","lo":100,"hi":100,"t":100},{"n":"One typo","lo":96,"hi":99,"t":99},{"n":"Patient name changed","lo":95,"hi":99,"t":99},{"n":"Sign-off word changed","lo":94,"hi":99,"t":99},{"n":"Same template, other patient","lo":80,"hi":95,"t":95},{"n":"Template, no greeting name","lo":70,"hi":92,"t":90},{"n":"List removed","lo":65,"hi":88,"t":81},{"n":"Two sections swapped","lo":70,"hi":92,"t":92},{"n":"Sections shuffled","lo":55,"hi":85,"t":75},{"n":"Paragraphs merged into one","lo":35,"hi":70,"t":61},{"n":"First half only","lo":35,"hi":70,"t":40},{"n":"Whole email twice","lo":40,"hi":80,"t":77},{"n":"ALL CAPS version","lo":30,"hi":70,"t":71},{"n":"Shouty cut-down version","lo":25,"hi":50,"t":22},{"n":"Same advice, different style","lo":25,"hi":55,"t":28},{"n":"Another doctor template","lo":30,"hi":65,"t":43},{"n":"Two other doctors","lo":25,"hi":65,"t":46},{"n":"Casual text message","lo":0,"hi":20,"t":0},{"n":"Marketing email","lo":0,"hi":10,"t":5},{"n":"Legal clause","lo":0,"hi":10,"t":4},{"n":"Lorem ipsum","lo":0,"hi":8,"t":2},{"n":"Code snippet","lo":0,"hi":5,"t":4},{"n":"One word","lo":0,"hi":5,"t":0}],"pass":22,"auc":{"doctor":0.945094461142121,"enron":0.67174486315936},"hold":"46/56","mono":{"words":[[0,100],[0.02,98.8],[0.05,97],[0.1,93],[0.2,87.4],[0.3,83.6],[0.5,68.2],[0.7,54.6],[1,34]],"paras":[[0,100],[1,94],[2,89],[3,80],[4,68],[5,49],[6,40],[7,20],[8,9],[9,2]]},"levels":[["Same doctor, different patient",69],["Different doctors",46],["Same Enron writer",14],["Different Enron writers",7]]}
+const sum=a=>a.reduce((x,y)=>x+y,0),mean=a=>a.length?sum(a)/a.length:0
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
+const f2=x=>x.toFixed(2),f3=x=>x.toFixed(3)
+
+// ---------- svg helpers ----------
+const S=(w,h,body)=>`<svg viewBox="0 0 ${w} ${h}" height="${h}" role="img">${body}</svg>`
+const ln=(x1,y1,x2,y2,a='')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${a}/>`
+const tx=(x,y,t,a='')=>`<text x="${x}" y="${y}" ${a}>${esc(t)}</text>`
+const A='stroke="var(--ink)" stroke-width="2" fill="none"',Bd='stroke="var(--mid)" stroke-width="2" stroke-dasharray="5 4" fill="none"'
+const pathOf=pts=>'M'+pts.map(p=>p.map(v=>v.toFixed(1)).join(',')).join('L')
+
+const CARDS=[
+ {id:'structure',name:'Structure',q:'Same sections, in the same order?'},
+ {id:'shape',name:'Shape',q:'The outline of the email once every content word is blanked out.'},
+ {id:'edit',name:'Edits',q:'How many word edits turn one email into the other?'},
+ {id:'punct',name:'Punctuation & casing',q:'Which marks each writer reaches for, and how often.'},
+ {id:'phrase',name:'Phrasing',q:'Sentence by sentence, how alike is the wording?'},
+ {id:'length',name:'Length & rhythm',q:'How long are the sentences and paragraphs, and how are they spread?'},
+ {id:'tone',name:'Tone',q:'Formal or casual, warm or cool, hedged or certain, and how the mood moves.'},
+ {id:'fw',name:'Function words',q:'The small words (the, I, would, so) that act as a writer’s fingerprint.'},
+ {id:'wlen',name:'Word length',q:'Short plain words or long formal ones?'},
+ {id:'read',name:'Readability',q:'How hard each email is to read.'},
+].map(c=>({...c,w:CAL.w[c.id]}))
+$('cards').innerHTML=CARDS.map(c=>`<article class="card" id="${c.id}"><h2>${c.name}<b id="s-${c.id}">–</b></h2><p class="q">${c.q} <span class="wt">Weight ${Math.round(100*c.w)}%</span></p><div class="viz" id="v-${c.id}"></div><div class="stats" id="st-${c.id}"></div><details open><summary>How it’s calculated</summary><div class="eqs" id="m-${c.id}"></div></details></article>`).join('')
+$('cards').insertAdjacentHTML('beforeend',`<article class="card" id="content"><h2>Content overlap<b id="s-content">–</b></h2><p class="q">Not part of the score: do they talk about the same things?</p><div class="viz" id="v-content"></div><details open><summary>How it’s calculated</summary><div class="eqs" id="m-content"></div></details></article>`)
+
+let cur=null
+const views={}
+function render(){
+ const res=ESS.compare($('ta').value,$('tb').value,CAL),{a,b,R}=res
+ $('ca').textContent=`${a.n} words`;$('cb').textContent=`${b.n} words`
+ if(!R){$('total').innerHTML='–<small>/100</small>';$('verdict').textContent='Paste an email into both boxes.';return}
+ cur={a,b,R}
+ const total=res.total;cur.res=res
+ $('total').innerHTML=`${Math.round(total)}<small>/100</small>`
+ $('verdict').textContent=res.identical?'Identical: an exact copy':total>=85?'Written the same way':total>=70?'Clearly the same style, with differences':total>=50?'Some shared habits':'Written quite differently'
+ $('brk').innerHTML=CARDS.map(c=>`<div class="br"><a href="#${c.id}">${c.name} <span class="wt">${Math.round(100*c.w)}%</span></a><div class="t"><i style="width:${100*R[c.id].adj}%"></i><b style="left:${100*R[c.id].sim}%" title="raw similarity"></b></div><em>${Math.round(100*R[c.id].adj)}</em></div>`).join('')+`<p class="note" style="margin:6px 0 0">Bar: score after chance correction. Tick: raw similarity before it. Percent: the measure’s weight.</p>`
+ for(const c of CARDS)$('s-'+c.id).textContent=Math.round(100*R[c.id].adj)
+ $('s-content').textContent=Math.round(100*R.content.sim)
+ stats()
+ draw()
+}
+function stats(){
+ const {a,b,R}=cur,st=(id,arr)=>$('st-'+id).innerHTML=arr.map(([k,v])=>`<span>${k} <b>${v}</b></span>`).join('')
+ st('structure',[['A',`${a.roles.length} sections`],['B',`${b.roles.length} sections`],['Edit cost',f2(R.structure.al.cost)],['Jaccard',f2(R.structure.jac)],['Kendall τ',f2(R.structure.tau)]])
+ st('length',[['Words',`${a.n} vs ${b.n}`],['Sentences',`${a.sl.length} vs ${b.sl.length}`],['Mean sentence',`${f2(mean(a.sl))} vs ${f2(mean(b.sl))}`],['JS',f3(R.length.js)+' bits'],['W₁',f2(R.length.emd)+' words']])
+ st('tone',[['Mean |Δ| across 6 axes',f3(R.tone.td)],['DTW on mood arc',f3(R.tone.dtw)]])
+ const TI=[['Formal words','formal'],['Informal words, contractions, !','informal'],['Warm words','warm'],['Certain words','certain'],['Hedging words','hedge'],['Instructions (% of sentences)','imper'],['“you”','you'],['Exclamation marks','bang'],['Words in CAPITALS','caps'],['Polite words','polite']]
+ $('st-tone').insertAdjacentHTML('beforeend',`<table style="width:100%;border-collapse:collapse;margin-top:8px;font-size:12.5px"><tr><th style="text-align:left;font-weight:600;padding:3px 0">Inputs, per 100 words</th><th style="text-align:right">A</th><th style="text-align:right">B</th></tr>${TI.map(([l,k])=>`<tr style="border-top:1px solid var(--line)"><td style="padding:3px 0;color:var(--soft)">${l}</td><td style="text-align:right">${a.toneIn[k].toFixed(1)}</td><td style="text-align:right">${b.toneIn[k].toFixed(1)}</td></tr>`).join('')}</table>`)
+ st('punct',[['JS divergence',f3(R.punct.js)+' bits'],['Rate gap',f3(R.punct.lr)]])
+ st('fw',[['JS',f3(R.fw.js)+' bits'],['KL(A‖B)',f3(R.fw.klab)],['KL(B‖A)',f3(R.fw.klba)],['Burrows’ Δ',f3(R.fw.delta)]])
+ st('shape',[['Layout DNA',f2(R.shape.dna)],['NCD',f3(R.shape.ncd)],['C(A)',R.shape.cx+' bits'],['C(B)',R.shape.cy+' bits'],['C(AB)',R.shape.cxy+' bits']])
+ st('edit',[['Tokens',`${R.edit.na} vs ${R.edit.nb}`],['Edits',R.edit.dist]])
+ for(const c of CARDS)$('st-'+c.id).insertAdjacentHTML('afterbegin',`<span>Raw <b>${f2(R[c.id].sim)}</b></span><span>Strangers’ baseline <b>${f2(CAL.null[c.id])}</b></span>`)
+ st('wlen',[['Mean word',`${f2(mean(a.wl))} vs ${f2(mean(b.wl))} letters`],['KS D',f3(R.wlen.ks)],['W₁',f2(R.wlen.emd)+' letters']])
+ st('read',[['Flesch A',a.flesch.toFixed(0)],['Flesch B',b.flesch.toFixed(0)],['|Δ|',R.read.fd.toFixed(1)]])
+ st('phrase',[['Precision',f3(R.phrase.P)],['Recall',f3(R.phrase.Rc)],['F₁',f3(R.phrase.sim)]])
+
+ const K=(el,items)=>{el.innerHTML=items.map(([t])=>`<p>${t}</p><div class="eq"></div>`).join('');const eqs=el.querySelectorAll('.eq');items.forEach(([,x],i)=>{try{katex.render(x,eqs[i],{displayMode:true,throwOnError:false})}catch(e){eqs[i].textContent=x}})}
+ const v=x=>`\\mathbf{${x}}`,E=(id,items)=>K($('m-'+id),items)
+ if(typeof katex==='undefined'){setTimeout(stats,300);return}
+ E('structure',[
+  ['Each paragraph gets a role (Greeting, Recap, List, Sign-off…). The cost of matching role a with role b:',String.raw`c(a,b)=\begin{cases}0 & a=b\\ 0.5 & a,b \text{ related}\\ 1 & \text{otherwise}\end{cases}`],
+  ['Needleman–Wunsch global alignment of the two role sequences, by dynamic programming:',String.raw`D_{i,j}=\min\begin{cases}D_{i-1,j}+1 & \text{gap in B}\\ D_{i,j-1}+1 & \text{gap in A}\\ D_{i-1,j-1}+c(a_i,b_j) & \text{match}\end{cases}`],
+  ['Alignment similarity, normalised by the longer sequence:',String.raw`s_{\text{align}}=1-\frac{D_{n,m}}{\max(n,m)}=1-\frac{${f2(R.structure.al.cost)}}{${Math.max(a.roles.length,b.roles.length)}}=${v(f2(R.structure.al.sim))}`],
+  ['Which sections both emails have (Jaccard index over the sets of sections S):',String.raw`J=\frac{|S_A\cap S_B|}{|S_A\cup S_B|}=\frac{${R.structure.shared.length}}{${Math.round(R.structure.shared.length/Math.max(R.structure.jac,1e-9))||0}}=${v(f2(R.structure.jac))}`],
+  ['Whether the shared sections come in the same order (Kendall’s τ over their positions; C concordant pairs, D discordant):',String.raw`\tau=\frac{C-D}{C+D}=\frac{${R.structure.con}-${R.structure.dis}}{${R.structure.con+R.structure.dis||1}}=${v(f2(R.structure.tau))}`],
+  ['Combined. Order only earns credit for the sections the emails share:',String.raw`s_{\text{struct}}=\tfrac12\,s_{\text{align}}+\tfrac14\,J+\tfrac14\,J\cdot\frac{\tau+1}{2}=${v(f2(R.structure.sim))}`]])
+ E('length',[
+  ['Sentence lengths are binned (4 words per bin) into distributions P and Q with add-½ smoothing. Kullback–Leibler divergence:',String.raw`\mathrm{KL}(P\,\|\,Q)=\sum_{i} p_i\log_2\frac{p_i}{q_i}`],
+  ['Jensen–Shannon divergence is its symmetric, bounded version, in bits:',String.raw`\begin{gathered}\mathrm{JS}(P\,\|\,Q)=\tfrac12\,\mathrm{KL}(P\,\|\,M)+\tfrac12\,\mathrm{KL}(Q\,\|\,M)\\ M=\tfrac12(P+Q),\qquad \mathrm{JS}=${v(f3(R.length.js))}\text{ bits}\end{gathered}`],
+  ['Wasserstein-1 (earth mover’s) distance between the two empirical CDFs, in words:',String.raw`W_1(A,B)=\int_0^{\infty}\big|F_A(x)-F_B(x)\big|\,dx\;=\;${v(f2(R.length.emd))}`],
+  ['The curves are Gaussian kernel density estimates with Silverman’s bandwidth:',String.raw`\hat f(x)=\frac{1}{nh}\sum_{i=1}^{n}\phi\!\left(\frac{x-x_i}{h}\right),\qquad h=1.06\,\hat\sigma\,n^{-1/5}`],
+  ['√JS is the Jensen–Shannon distance, a true metric, and stricter than JS itself. Combined with the ratios of total words N and paragraphs ¶:',String.raw`s_{\text{len}}=0.4\big(1-\sqrt{\mathrm{JS}}\big)+0.2\,e^{-W_1/8}+0.25\,\frac{\min(N_A,N_B)}{\max(N_A,N_B)}+0.15\,\frac{\min(\P_A,\P_B)}{\max(\P_A,\P_B)}=${v(f2(R.length.sim))}`]])
+ E('tone',[
+  ['Each axis comes from lexicon hits per 100 words (r), squashed into [0, 1] with the logistic function σ:',String.raw`\begin{gathered}t_{\text{formal}}=\sigma\!\left(\frac{r_{\text{formal}}-r_{\text{informal}}}{2.5}\right),\qquad t_{\text{conf}}=\sigma\!\left(\frac{r_{\text{certain}}-r_{\text{hedge}}}{1.5}\right)\\ \sigma(z)=\frac{1}{1+e^{-z}}\end{gathered}`],
+  ['Warmth, energy and politeness saturate as hits pile up. Energy counts exclamation marks, intensifiers and words in capitals:',String.raw`t_{k}=1-e^{-r_k/\lambda_k}`],
+  ['Mood of sentence t, then resampled to 20 points:',String.raw`m_t=\frac{\#\text{positive}_t-\#\text{negative}_t}{\sqrt{n_t}}`],
+  ['The two mood arcs are compared with dynamic time warping, which lets one stretch in time against the other:',String.raw`\begin{gathered}\mathrm{DTW}_{i,j}=|x_i-y_j|+\min\{\mathrm{DTW}_{i-1,j},\,\mathrm{DTW}_{i,j-1},\,\mathrm{DTW}_{i-1,j-1}\}\\ \mathrm{DTW}=\frac{\mathrm{DTW}_{20,20}}{40}=${v(f3(R.tone.dtw))}\end{gathered}`],
+  ['Combined:',String.raw`s_{\text{tone}}=\tfrac34\Big(1-\tfrac16\sum_{k=1}^{6}\big|t^A_k-t^B_k\big|\Big)+\tfrac14\,e^{-2\,\mathrm{DTW}}=${v(f2(R.tone.sim))}`]])
+ E('punct',[
+  ['Counts of 13 mark types (including words in CAPITALS and emoji) become probability distributions, with add-½ smoothing so no probability is zero:',String.raw`p_k=\frac{c_k+\tfrac12}{\sum_j c_j+\tfrac{K}{2}},\qquad K=13`],
+  ['How often marks are used matters too. Rates r per 1,000 characters, compared mark by mark on a log scale, weighted by how common each mark is:',String.raw`\Delta_{\text{rate}}=\sum_k \frac{r^A_k+r^B_k}{\sum_j (r^A_j+r^B_j)}\left|\log\frac{r^A_k+1}{r^B_k+1}\right|=${v(f3(R.punct.lr))}`],
+  ['Half for the mix of marks (Jensen–Shannon distance), half for how often:',String.raw`s_{\text{punct}}=\tfrac12\big(1-\sqrt{\mathrm{JS}}\big)+\tfrac12\,e^{-\Delta_{\text{rate}}}=\tfrac12(1-${f2(Math.sqrt(R.punct.js))})+\tfrac12\,e^{-${f2(R.punct.lr)}}=${v(f2(R.punct.sim))}`]])
+ E('fw',[
+  [`Frequencies of ${FW.length} function words, stylometry’s classic fingerprint. KL is asymmetric: KL(A‖B) is the extra bits needed to describe A using B’s habits.`,String.raw`\begin{gathered}\mathrm{KL}(A\,\|\,B)=\sum_{w} p_A(w)\log_2\frac{p_A(w)}{p_B(w)}=${v(f3(R.fw.klab))}\\ \mathrm{KL}(B\,\|\,A)=${v(f3(R.fw.klba))}\end{gathered}`],
+  ['Burrows’ Delta, the standard authorship distance: each word’s rate is turned into a z-score against a baseline of 1,272 Enron emails, then the z-scores are compared.',String.raw`z_w=\frac{f_w-\mu_w}{\sigma_w},\qquad \Delta=\frac{1}{|V|}\sum_{w\in V}\big|z^A_w-z^B_w\big|=${v(f3(R.fw.delta))}`],
+  ['Half Jensen–Shannon distance, half Delta:',String.raw`s_{\text{fw}}=\tfrac12\Big(1-\sqrt{\mathrm{JS}(P_A\,\|\,P_B)}\Big)+\tfrac12\,e^{-\Delta}=${v(f2(R.fw.sim))}`]])
+ E('shape',[
+  ['Every line or sentence becomes one symbol: G greeting, N name line, / blank line, • bullet, a–d sentence length (under 8, 16, 26 words, or longer), plus a trailing : ? or !. Edit distance between the two strings, with half cost for near-misses (b for c):',String.raw`s_{\text{DNA}}=1-\frac{\mathrm{lev}(\mathrm{DNA}_A,\mathrm{DNA}_B)}{\max(|\mathrm{DNA}_A|,|\mathrm{DNA}_B|)}=${v(f2(R.shape.dna))}`],
+  ['Normalised compression distance on the skeleton (function words kept, other words replaced by s, m or l for their length). C is the LZ77-compressed size in bits: if B is easy to compress once you have seen A, they share a shape.',String.raw`\mathrm{NCD}(A,B)=\frac{C(AB)-\min\{C(A),C(B)\}}{\max\{C(A),C(B)\}}=\frac{${R.shape.cxy}-${Math.min(R.shape.cx,R.shape.cy)}}{${Math.max(R.shape.cx,R.shape.cy)}}=${v(f3(R.shape.ncd))}`],
+  ['Combined:',String.raw`s_{\text{shape}}=0.6\,s_{\text{DNA}}+0.4\,(1-\mathrm{NCD})=${v(f2(R.shape.sim))}`]])
+ E('edit',[
+  ['Levenshtein distance over tokens (words, numbers, punctuation, line breaks), by dynamic programming:',String.raw`L_{i,j}=\min\{L_{i-1,j}+1,\;L_{i,j-1}+1,\;L_{i-1,j-1}+\mathbf{1}[a_i\ne b_j]\}`],
+  ['Normalised:',String.raw`s_{\text{edit}}=1-\frac{L_{n,m}}{\max(n,m)}=1-\frac{${R.edit.dist}}{${Math.max(R.edit.na,R.edit.nb)}}=${v(f2(R.edit.sim))}`]])
+ E('wlen',[
+  ['Empirical cumulative distribution of letters per word:',String.raw`F(x)=\frac{1}{n}\sum_{i=1}^{n}\mathbf{1}[\,\ell_i\le x\,]`],
+  ['Kolmogorov–Smirnov statistic, the largest vertical gap between the two curves:',String.raw`\begin{gathered}D=\sup_x\big|F_A(x)-F_B(x)\big|=${v(f3(R.wlen.ks))}\\ s_{\text{wlen}}=1-D=${v(f2(R.wlen.sim))}\end{gathered}`]])
+ E('read',[
+  ['Flesch reading ease (higher is easier):',String.raw`\mathrm{FRE}=206.835-1.015\,\frac{\text{words}}{\text{sentences}}-84.6\,\frac{\text{syllables}}{\text{words}}`],
+  ['Similarity decays with the gap:',String.raw`s_{\text{read}}=e^{-|\mathrm{FRE}_A-\mathrm{FRE}_B|/25}=e^{-${R.read.fd.toFixed(1)}/25}=${v(f2(R.read.sim))}`]])
+ E('phrase',[
+  ['Each sentence becomes a vector of character trigrams. Cell (i, j) of the heatmap:',String.raw`\cos(\mathbf{a}_i,\mathbf{b}_j)=\frac{\mathbf{a}_i\cdot\mathbf{b}_j}{\lVert\mathbf{a}_i\rVert\,\lVert\mathbf{b}_j\rVert}`],
+  ['Greedy soft alignment, as in BERTScore: every sentence is matched to its best partner on the other side.',String.raw`\begin{gathered}R=\frac{1}{|A|}\sum_{i}\max_{j}\cos(\mathbf{a}_i,\mathbf{b}_j)=${v(f3(R.phrase.Rc))}\\ P=\frac{1}{|B|}\sum_{j}\max_{i}\cos(\mathbf{a}_i,\mathbf{b}_j)=${v(f3(R.phrase.P))}\end{gathered}`],
+  ['Harmonic mean:',String.raw`s_{\text{phrase}}=F_1=\frac{2PR}{P+R}=${v(f2(R.phrase.sim))}`]])
+ E('content',[
+  ['Overlap of content words (four letters or more, function words removed):',String.raw`J(A,B)=\frac{|A\cap B|}{|A\cup B|}=\frac{${R.content.inter}}{${R.content.uni}}=${v(f2(R.content.sim))}`]])
+ for(const c of CARDS){const el=$('m-'+c.id);el.insertAdjacentHTML('beforeend','<p>Chance correction: 0 means no more alike than two emails by random strangers (the median over 700 Enron pairs from different people), 1 means identical.</p><div class="eq"></div>');katex.render(String.raw`\hat s=\max\!\Big(0,\frac{s-s_0}{1-s_0}\Big)=\frac{${f2(R[c.id].sim)}-${f2(CAL.null[c.id])}}{1-${f2(CAL.null[c.id])}}=\mathbf{${f2(R[c.id].adj)}}`,el.lastElementChild,{displayMode:true,throwOnError:false})}
+ const res=cur.res,lin=sum(CARDS.map(c=>c.w*R[c.id].adj))/sum(CARDS.map(c=>c.w))
+ try{katex.render(String.raw`\begin{gathered}\bar s=\sum_k w_k\,\hat s_k=${f3(lin)}\\ \mathrm{ESS}=\min\!\big(99,\ \lfloor 100\,[1-(1-\bar s)^{k}]\rfloor\big)\\ \text{(100 only if }A=B\text{ exactly)}\\ k=${CAL.k.toFixed(2)}\;\Rightarrow\;\mathbf{${res.total}}\end{gathered}`,$('m-total'),{displayMode:true,throwOnError:false})}catch(e){}
+}
+// ---------- drawing ----------
+function draw(){
+ if(!cur)return
+ const {a,b,R}=cur
+ // structure: alignment ribbon
+ {const el=$('v-structure'),w=el.clientWidth,path=R.structure.al.path,n=path.length,cw=Math.max(56,(w)/Math.max(1,n)),W2=Math.max(w,cw*n),h=150
+  let g=tx(0,14,'A','class="k"')+tx(0,h-4,'B','class="k"')
+  path.forEach(([i,j],k)=>{const x=k*cw+cw/2,ra=i>=0?a.roles[i]:null,rb=j>=0?b.roles[j]:null
+   const lab=r=>r==='Acknowledgement'?'Thanks':r==='Action lead'?'Lead-in':r==='Sign-off'?'Sign-off':r==='Body'?'Other':r
+   if(ra)g+=`<rect x="${x-cw/2+3}" y="22" width="${cw-6}" height="34" fill="var(--ink)"/>`+tx(x,43,lab(ra),'text-anchor="middle" style="fill:var(--bg);font-size:10.5px"')
+   else g+=`<rect x="${x-cw/2+3}" y="22" width="${cw-6}" height="34" fill="none" stroke="var(--mid)" stroke-dasharray="3 3"/>`
+   if(rb)g+=`<rect x="${x-cw/2+3}" y="${h-56}" width="${cw-6}" height="34" fill="none" stroke="var(--ink)" stroke-width="1.5"/>`+tx(x,h-35,lab(rb),'text-anchor="middle" style="fill:var(--ink);font-size:10.5px"')
+   else g+=`<rect x="${x-cw/2+3}" y="${h-56}" width="${cw-6}" height="34" fill="none" stroke="var(--mid)" stroke-dasharray="3 3"/>`
+   if(ra&&rb)g+=ln(x,58,x,h-58,`stroke="var(--ink)" stroke-width="${ra===rb?2:1}" ${ra===rb?'':'stroke-dasharray="2 3"'}`)
+   else g+=tx(x,h/2+4,'gap','text-anchor="middle"')})
+  const {shared,posA,posB}=R.structure,sh=Math.max(60,shared.length*22+20),sw=Math.min(w,420),rk=v=>v.map(x=>[...v].sort((p,q)=>p-q).indexOf(x))
+  const ra=rk(posA),rb=rk(posB),Y=i=>14+i*22
+  let q=tx(70,10,'Order in A','text-anchor="middle" class="k"')+tx(sw-70,10,'Order in B','text-anchor="middle" class="k"')
+  shared.forEach((x,i)=>{const crossed=shared.some((_,j)=>j!==i&&Math.sign(ra[i]-ra[j])!==Math.sign(rb[i]-rb[j]));q+=ln(120,Y(ra[i])+10,sw-120,Y(rb[i])+10,`stroke="var(--ink)" stroke-width="${crossed?2.5:1.2}" ${crossed?'':'stroke-dasharray="1 0"'}`)+tx(114,Y(ra[i])+14,x,'text-anchor="end"')+tx(sw-114,Y(rb[i])+14,x)+`<circle cx="120" cy="${Y(ra[i])+10}" r="3.5" fill="var(--ink)"/><circle cx="${sw-120}" cy="${Y(rb[i])+10}" r="3.5" fill="var(--bg)" stroke="var(--ink)"/>`})
+  el.innerHTML=`<div style="overflow-x:auto">${S(W2,h,g)}</div><p class="note">Solid link: same section. Dotted link: related section. Dashed box: missing in one email.</p>`+(shared.length>1?`<p class="note" style="margin-top:12px">Order of the ${shared.length} shared sections. Crossing lines are discordant pairs and lower Kendall’s τ.</p>${S(sw,sh+10,q)}`:'')}
+ // length: mirrored density + paragraph skyline
+ {const el=$('v-length'),w=el.clientWidth,h=230,L=10,Rr=10,T=10,mid=110,amp=88,{xs,da,db}=R.length,mx=Math.max(...da,...db,1e-6)
+  const X=v=>L+(v-xs[0])/(xs[xs.length-1]-xs[0])*(w-L-Rr)
+  const up=xs.map((x,i)=>[X(x),mid-da[i]/mx*amp]),dn=xs.map((x,i)=>[X(x),mid+db[i]/mx*amp])
+  let g=`<path d="${pathOf(up)}L${X(xs[xs.length-1])},${mid}L${X(xs[0])},${mid}Z" fill="var(--ink)"/>`
+  g+=`<path d="${pathOf(dn)}L${X(xs[xs.length-1])},${mid}L${X(xs[0])},${mid}Z" fill="url(#hatch)" stroke="var(--mid)" stroke-width="1.5"/>`
+  g+=a.sl.map(v=>ln(X(v),mid-amp-6,X(v),mid-amp+2,'stroke="var(--ink)"')).join('')+b.sl.map(v=>ln(X(v),mid+amp-2,X(v),mid+amp+6,'stroke="var(--mid)"')).join('')
+  g+=ln(L,mid,w-Rr,mid,'stroke="var(--bg)" stroke-width="2"')
+  for(let t=0;t<=xs[xs.length-1];t+=10)g+=tx(X(t),h-6,t,'text-anchor="middle"')
+  g+=tx(w-Rr,22,'A · words per sentence','text-anchor="end" class="k"')+tx(w-Rr,mid+amp-8,'B','text-anchor="end" class="k"')
+  const defs=`<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="var(--mid)" stroke-width="1.5"/></pattern></defs>`
+  const sky=(pw,lab,solid)=>{const tot=sum(pw)||1;let x=0;return `<div style="display:flex;align-items:center;gap:10px;margin:6px 0"><b style="width:14px">${lab}</b><div style="display:flex;gap:3px;flex:1;height:22px">${pw.map(p=>`<div title="${p} words" style="flex:${p} 0 0;background:${solid?'var(--ink)':'transparent'};border:1.5px ${solid?'solid':'dashed'} ${solid?'var(--ink)':'var(--mid)'}"></div>`).join('')}</div><span class="note" style="width:70px;text-align:right">${pw.length} paras</span></div>`}
+  el.innerHTML=S(w,h,defs+g)+`<p class="note" style="margin:10px 0 2px">Paragraph skyline: each block is a paragraph, width proportional to its words.</p>`+sky(a.pw,'A',true)+sky(b.pw,'B',false)}
+ // tone: radar + mood arc
+ {const el=$('v-tone'),rw=280,h=270,cx=rw/2,cy=h/2+4,r=96
+  const pt=(v,i)=>{const an=-Math.PI/2+i*2*Math.PI/6;return [cx+Math.cos(an)*r*v,cy+Math.sin(an)*r*v]}
+  let g=[.25,.5,.75,1].map(s=>`<polygon points="${TONE.map((_,i)=>pt(s,i).join(',')).join(' ')}" fill="none" stroke="var(--line)"/>`).join('')
+  g+=TONE.map((t,i)=>{const [x,y]=pt(1,i),[lx,ly]=pt(1.24,i);return ln(cx,cy,x,y,'stroke="var(--line)"')+tx(lx,ly+4,t,'text-anchor="middle"')}).join('')
+  g+=`<polygon points="${a.tone.map((v,i)=>pt(v,i).join(',')).join(' ')}" fill="var(--ink)" fill-opacity=".14" ${A}/>`
+  g+=`<polygon points="${b.tone.map((v,i)=>pt(v,i).join(',')).join(' ')}" ${Bd}/>`
+  g+=a.tone.map((v,i)=>`<circle cx="${pt(v,i)[0]}" cy="${pt(v,i)[1]}" r="3.5" fill="var(--ink)"><title>A ${TONE[i]}: ${v.toFixed(2)}</title></circle>`).join('')+b.tone.map((v,i)=>`<circle cx="${pt(v,i)[0]}" cy="${pt(v,i)[1]}" r="3.5" fill="var(--bg)" stroke="var(--mid)" stroke-width="1.5"><title>B ${TONE[i]}: ${v.toFixed(2)}</title></circle>`).join('')
+  el.innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center"><div style="flex:0 0 ${rw}px;max-width:100%">${S(rw,h,g)}</div><div style="flex:1 1 240px" id="arcbox"></div></div>`
+  const box=$('arcbox'),aw=box.clientWidth-8,ah=150,{arA,arB}=R.tone,m=Math.max(.3,...arA.map(Math.abs),...arB.map(Math.abs))
+  const X=i=>4+i/19*aw,Y=v=>24+ah/2-v/m*ah/2
+  let q=tx(4,12,'Mood arc, first sentence to last','class="k"')+ln(4,Y(0),4+aw,Y(0),'stroke="var(--line)"')+tx(4+aw,Y(m)+12,'warmer','text-anchor="end"')+tx(4+aw,Y(-m)-4,'cooler','text-anchor="end"')
+  q+=`<path d="${pathOf(arA.map((v,i)=>[X(i),Y(v)]))}" ${A}/><path d="${pathOf(arB.map((v,i)=>[X(i),Y(v)]))}" ${Bd}/>`
+  q+=tx(4,ah+44,'start')+tx(4+aw,ah+44,'end','text-anchor="end"')
+  box.innerHTML=S(aw+8,ah+50,q)}
+ // punctuation: butterfly
+ {const el=$('v-punct'),w=el.clientWidth,keys=a.pkeys,rh=19,h=keys.length*rh+20,mid=w/2,lab=54,mx=Math.max(...R.punct.ra,...R.punct.rb,1e-6),sc=(mid-lab/2-30)/mx
+  let g=tx(mid-lab/2-4,12,'A','text-anchor="end" class="k"')+tx(mid+lab/2+4,12,'B','class="k"')
+  keys.forEach((k,i)=>{const y=20+i*rh,va=R.punct.ra[i],vb=R.punct.rb[i]
+   g+=`<rect x="${mid-lab/2-va*sc}" y="${y+3}" width="${va*sc}" height="${rh-7}" fill="var(--ink)"/>`
+   g+=`<rect x="${mid+lab/2}" y="${y+3}" width="${vb*sc}" height="${rh-7}" fill="url(#hatch2)" stroke="var(--mid)"/>`
+   g+=tx(mid,y+rh/2+4,k,'text-anchor="middle" class="k"')
+   if(va)g+=tx(mid-lab/2-va*sc-4,y+rh/2+4,va.toFixed(1),'text-anchor="end"');if(vb)g+=tx(mid+lab/2+vb*sc+4,y+rh/2+4,vb.toFixed(1))})
+  el.innerHTML=S(w,h,`<defs><pattern id="hatch2" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="var(--mid)" stroke-width="1.2"/></pattern></defs>`+g)+`<p class="note">Marks per 1,000 characters.</p>`}
+ // function words: dumbbell
+ {const el=$('v-fw'),w=el.clientWidth,idx=FW.map((f,i)=>i).filter(i=>R.fw.fa[i]+R.fw.fb[i]>0).sort((x,y)=>Math.abs(R.fw.fa[y]-R.fw.fb[y])-Math.abs(R.fw.fa[x]-R.fw.fb[x])).slice(0,10)
+  const rh=22,h=idx.length*rh+30,L=64,mx=Math.max(1,...idx.map(i=>Math.max(R.fw.fa[i],R.fw.fb[i]))),X=v=>L+v/mx*(w-L-16)
+  let g=''
+  for(let t=0;t<=mx;t+=mx>60?20:mx>25?10:5)g+=ln(X(t),8,X(t),h-20,'stroke="var(--line)"')+tx(X(t),h-6,t,'text-anchor="middle"')
+  idx.forEach((i,k)=>{const y=16+k*rh,xa=X(R.fw.fa[i]),xb=X(R.fw.fb[i])
+   g+=tx(L-10,y+4,FW[i],'text-anchor="end" class="k"')+ln(xa,y,xb,y,'stroke="var(--ink)" stroke-width="1.5"')
+   g+=`<circle cx="${xa}" cy="${y}" r="5" fill="var(--ink)"/><circle cx="${xb}" cy="${y}" r="5" fill="var(--bg)" stroke="var(--mid)" stroke-width="2"/>`})
+  el.innerHTML=S(w,h,g)+`<p class="note">● A ○ B, uses per 1,000 words. The 10 words that differ most.</p>`}
+ // word length: ECDF steps with KS gap
+ {const el=$('v-wlen'),w=el.clientWidth,h=210,L=34,T=10,B=26,X=v=>L+(v-1)/(15)*(w-L-10),Y=p=>T+(1-p)*(h-T-B)
+  const step=arr=>{let pts=[[X(1),Y(0)]];for(let x=1;x<=16;x++){const p=ecdf(arr,x);pts.push([X(x),pts[pts.length-1][1]],[X(x),Y(p)])}return pts}
+  let g=[0,.25,.5,.75,1].map(p=>ln(L,Y(p),w-10,Y(p),'stroke="var(--line)"')+tx(L-6,Y(p)+4,(p*100)+'%','text-anchor="end"')).join('')
+  for(let x=2;x<=16;x+=2)g+=tx(X(x),h-8,x,'text-anchor="middle"')
+  let kx=1,kd=0;for(let x=1;x<=16;x++){const d=Math.abs(ecdf(a.wl,x)-ecdf(b.wl,x));if(d>kd){kd=d;kx=x}}
+  g+=`<path d="${pathOf(step(a.wl))}" ${A}/><path d="${pathOf(step(b.wl))}" ${Bd}/>`
+  g+=ln(X(kx),Y(ecdf(a.wl,kx)),X(kx),Y(ecdf(b.wl,kx)),'stroke="var(--ink)" stroke-width="3"')+tx(X(kx)+6,(Y(ecdf(a.wl,kx))+Y(ecdf(b.wl,kx)))/2+4,'D = '+kd.toFixed(3),'class="k"')
+  el.innerHTML=S(w,h,g)+`<p class="note">Share of words with at most x letters. The thick bar is the KS gap.</p>`}
+ // readability: scale
+ {const el=$('v-read'),w=el.clientWidth,h=108,L=8,X=v=>L+clamp(v,0,100)/100*(w-2*L)
+  const bands=[[0,30,'Very hard'],[30,50,'Hard'],[50,60,'Fairly hard'],[60,70,'Plain'],[70,80,'Fairly easy'],[80,100,'Easy']]
+  let g=bands.map(([s,e,t],i)=>`<rect x="${X(s)}" y="34" width="${X(e)-X(s)-2}" height="16" fill="var(--ink)" fill-opacity="${.08+i*.07}"/>`+tx((X(s)+X(e))/2,66,t,'text-anchor="middle"')).join('')
+  g+=`<path d="M${X(a.flesch)},30l-7,-12h14z" fill="var(--ink)"/>`+tx(X(a.flesch),12,'A '+a.flesch.toFixed(0),'text-anchor="middle" class="k"')
+  g+=`<path d="M${X(b.flesch)},74l-7,12h14z" fill="var(--bg)" stroke="var(--mid)" stroke-width="1.5"/>`+tx(X(b.flesch),102,'B '+b.flesch.toFixed(0),'text-anchor="middle" class="k"')
+  el.innerHTML=S(w,h,g)}
+ // shape: layout DNA strips + skeleton preview
+ {const el=$('v-shape'),{dn:da}=a,{dn:db}=b,cw=Math.max(9,Math.min(22,(el.clientWidth-30)/Math.max(da.length,db.length,1)))
+  const cell=(c,solid)=>{const t=c[0],h=t==='/'?6:t==='•'?14:t==='G'||t==='N'?22:{a:10,b:16,c:22,d:28}[t]||12;return `<span title="${esc(c)}" style="display:inline-block;width:${cw-2}px;margin-right:2px;vertical-align:bottom;height:${h}px;${solid?'background:var(--ink)':'border:1.5px dashed var(--mid)'};${t==='G'||t==='N'?'border-radius:50% 50% 0 0':''}"></span>`}
+  const row=(d,lab,solid)=>`<div style="display:flex;align-items:flex-end;gap:8px;margin:6px 0"><b style="width:14px">${lab}</b><div style="white-space:nowrap;overflow-x:auto;line-height:0">${d.map(c=>cell(c,solid)).join('')}</div></div>`
+  const sk=t=>esc(t.slice(0,150))+(t.length>150?'…':'')
+  el.innerHTML=row(da,'A',true)+row(db,'B',false)+`<p class="note">Layout DNA: one bar per sentence, height = length; short wide bars are blank lines, mid bars bullets, rounded bars greeting and name lines.</p><div class="f mono" style="font-size:12px;background:var(--wash);padding:8px 10px;margin-top:8px;white-space:pre-wrap;max-height:130px;overflow:auto"><b>A</b> ${sk(a.sk)}
+
+<b>B</b> ${sk(b.sk)}</div><p class="note">Skeleton fed to the compressor (s, m, l = short, medium, long content words).</p>`}
+ // edits: token diff
+ {const el=$('v-edit'),ops=R.edit.ops,MAX=260
+  const show=t=>t==='\n'?'↵<br>':esc(t)
+  let h='',n=0;for(const [o,x,y] of ops){if(n++>MAX){h+=' …';break}
+   h+=o==='='?show(x)+' ':o==='-'?`<s style="color:var(--mid)">${show(x)}</s> `:o==='+'?`<u style="text-decoration-thickness:2px;font-weight:600">${show(x)}</u> `:`<s style="color:var(--mid)">${show(x)}</s><u style="text-decoration-thickness:2px;font-weight:600">${show(y)}</u> `}
+  el.innerHTML=`<div style="font-size:13px;line-height:1.7;max-height:220px;overflow:auto;border:1px solid var(--line);padding:10px 12px">${h}</div><p class="note"><s>struck grey</s>: only in A. <u><b>underlined</b></u>: only in B.</p>`}
+ // phrasing: heatmap
+ {const el=$('v-phrase'),w=el.clientWidth,M=R.phrase.M,n=M.length,m=M[0]?.length||0,lab=26,cs=Math.max(6,Math.min(28,(w-lab-6)/Math.max(1,m))),h=n*cs+lab+6
+  let g=''
+  M.forEach((r,i)=>{g+=tx(lab-6,lab+i*cs+cs/2+4,'A'+(i+1),'text-anchor="end" style="font-size:9.5px"');r.forEach((v,j)=>{g+=`<rect x="${lab+j*cs}" y="${lab+i*cs}" width="${cs-1}" height="${cs-1}" fill="var(--ink)" fill-opacity="${(.04+.96*v**1.4).toFixed(3)}"><title>A${i+1} × B${j+1}: ${v.toFixed(2)}</title></rect>`})})
+  for(let j=0;j<m;j++)if(cs>=14||j%2===0)g+=tx(lab+j*cs+cs/2,lab-6,'B'+(j+1),'text-anchor="middle" style="font-size:9.5px"')
+  el.innerHTML=`<div style="overflow-x:auto">${S(Math.max(w,lab+m*cs+6),h,g)}</div><p class="note">Rows: A’s sentences. Columns: B’s. Darker = more alike in wording. A dark diagonal means the same sentences in the same order.</p>`}
+ // content
+ {const el=$('v-content'),w=el.clientWidth,{inter,uni}=R.content,ao=cur.a.content.size-inter,bo=cur.b.content.size-inter,h=110,tot=Math.max(1,uni),X=v=>v/tot*(w-4)
+  el.innerHTML=S(w,h,`<rect x="0" y="20" width="${X(ao)}" height="34" fill="var(--ink)"/><rect x="${X(ao)}" y="20" width="${X(inter)}" height="34" fill="url(#hatch)" stroke="var(--ink)"/><rect x="${X(ao+inter)}" y="20" width="${X(bo)}" height="34" fill="none" stroke="var(--mid)" stroke-dasharray="4 3"/>`+tx(0,14,`Only in A · ${ao}`,'class="k"')+tx(X(ao)+X(inter)/2,74,`Shared · ${inter}`,'text-anchor="middle" class="k"')+tx(w-2,14,`Only in B · ${bo}`,'text-anchor="end" class="k"'))+`<p class="note">Content words in each email.</p>`}
+}
+
+// ---------- examples & wiring ----------
+const EX={
+ a:`Hi James,
+
+It was lovely speaking with you earlier today. Thank you for taking the time to walk me through your concerns.
+
+I just wanted to share a quick summary of what we discussed and outline the next steps.
+
+We spoke about your recent difficulties with sleep, particularly around falling asleep and waking up during the night. We also discussed how your current work schedule and evening routine might be contributing to this.
+
+As discussed, I would suggest the following:
+
+- Maintain a consistent bedtime throughout the week.
+- Avoid caffeine in the late afternoon and evening.
+- Keep a simple sleep diary for the next two weeks.
+
+I would also like to schedule a follow-up appointment in two weeks to see how things are progressing and discuss any further changes we might need to make.
+
+In the meantime, please feel free to reach out if you have any questions or concerns.
+
+Looking forward to hearing from you.
+
+Best regards,
+Dr. Rivera`,
+ tpl:`Hi Sarah,
+
+It was lovely speaking with you earlier today. Thank you for taking the time to walk me through your concerns.
+
+I just wanted to share a quick summary of what we discussed and outline the next steps.
+
+We spoke about your recent discomfort in your right knee, particularly around climbing stairs and walking for longer periods. We also discussed how your current exercise routine and daily activities might be contributing to this.
+
+As discussed, I would suggest the following:
+
+- Avoid activities that aggravate the discomfort.
+- Maintain a gentle routine of comfortable movement.
+- Keep a simple record of your symptoms for the next two weeks.
+
+I would also like to schedule a follow-up appointment in two weeks to see how things are progressing and discuss any further changes we might need to make.
+
+In the meantime, please feel free to reach out if you have any questions or concerns.
+
+Looking forward to hearing from you.
+
+Best regards,
+Dr. Rivera`,
+ style:`Dear James,
+
+Following today's consultation, I've put together a few recommendations to help address the sleep issues you've been experiencing.
+
+The main priority here is consistency. Your body's internal clock responds well to predictable routines, so try going to bed and getting up at roughly the same time every day (yes, even on weekends!).
+
+One other thing worth paying attention to is caffeine. That late-afternoon coffee could be doing more harm than you realise. Try cutting it out after lunch and see whether you notice a difference.
+
+I'd be interested to understand how often you're waking up overnight, too. Nothing elaborate is needed — just jot down when you go to bed, when you wake up and how rested you feel the following morning.
+
+Let's catch up in a fortnight and review what's working. There's no expectation that everything will improve overnight, so don't worry if progress feels slow.
+
+Any questions? Just drop me a message.
+
+Take care,
+Dr. Rivera`,
+ far:`hey james!! quick one — sleep stuff from earlier: same bedtime every night, no coffee after lunch, and jot down how you sleep for 2 weeks. ping me if anything's weird. catch you in a fortnight :)`}
+const KEY='ess-product-1'
+let saved=null;try{saved=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+$('ta').value=saved?.a??EX.a;$('tb').value=saved?.b??EX.style
+let t=0
+const go=()=>{clearTimeout(t);t=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify({a:$('ta').value,b:$('tb').value}))}catch(e){}render()},200)}
+$('ta').addEventListener('input',go);$('tb').addEventListener('input',go)
+$('swap').addEventListener('click',()=>{const x=$('ta').value;$('ta').value=$('tb').value;$('tb').value=x;go()})
+$('preset').addEventListener('change',e=>{const v=e.target.value;if(!v)return;$('ta').value=EX.a;$('tb').value=EX[v];e.target.value='';go()})
+function validation(){const V=VAL,el=$('validation');if(!V)return
+ const rows=V.cases.map(c=>`<tr><td>${esc(c.n)}</td><td>${c.lo}–${c.hi}</td><td><b>${c.t}</b></td><td>${c.t>=c.lo&&c.t<=c.hi?'✓':'✗ outside'}</td></tr>`).join('')
+ const line=(pts,xl,X0,X1)=>{const w=420,h=170,L=30,B=24,X=x=>L+(x-X0)/(X1-X0)*(w-L-8),Y=y=>8+(1-y/100)*(h-B-8);return `<svg viewBox="0 0 ${w} ${h}" height="${h}" style="width:100%;max-width:${w}px">${[0,50,100].map(y=>`<line x1="${L}" x2="${w-8}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(y)+4}" text-anchor="end" style="font-size:11px;fill:var(--soft)">${y}</text>`).join('')}<path d="M${pts.map(([x,y])=>X(x).toFixed(1)+','+Y(y).toFixed(1)).join('L')}" stroke="var(--ink)" stroke-width="2" fill="none"/>${pts.map(([x,y])=>`<circle cx="${X(x)}" cy="${Y(y)}" r="3.5" fill="var(--ink)"><title>${x}: ${y.toFixed(0)}</title></circle>`).join('')}<text x="${w-8}" y="${h-4}" text-anchor="end" style="font-size:11px;fill:var(--soft)">${xl}</text></svg>`}
+ el.innerHTML=`<h2>Validation</h2><p class="sub" style="max-width:75ch">The weights and baselines were fitted on 1,000 real pairs (1,272 Enron emails from 106 people, and 8 doctors’ templated follow-ups) together with the test cases below. They were then checked on held-out pairs and on edits never seen during fitting.</p>
+ <div class="stats" style="margin:12px 0 4px"><span>Held-out AUC, same vs different doctor <b>${V.auc.doctor.toFixed(3)}</b></span><span>Same vs different Enron writer, one email each <b>${V.auc.enron.toFixed(3)}</b></span><span>Test cases in range <b>${V.pass}/${V.cases.length}</b></span><span>Held-out edits in range <b>${V.hold}</b></span></div>
+ <div class="vgrid"><div><table><tr><th>Test pair (A is the James email)</th><th>Expected</th><th>ESS</th><th></th></tr>${rows}</table></div>
+ <div><p class="k" style="font-weight:600;margin:0">Replace a share of the words with random ones</p>${line(V.mono.words.map(([f,y])=>[f*100,y]),'% of words replaced',0,100)}
+ <p style="font-weight:600;margin:14px 0 0">Delete paragraphs from the end</p>${line(V.mono.paras,'paragraphs deleted',0,V.mono.paras.length-1)}
+ <p class="note">Both curves only go down: every bit of damage costs points, and nothing short of an exact copy reaches 100.</p>
+ <table style="margin-top:14px"><tr><th>Real pairs, held out</th><th>Median ESS</th></tr>${V.levels.map(([n,m])=>`<tr><td>${n}</td><td><b>${m}</b></td></tr>`).join('')}</table></div></div>`}
+validation()
+const ro=new ResizeObserver(()=>draw());ro.observe(document.querySelector('.grid'))
+render()
+}
+</script>
+</body>
+</html>
